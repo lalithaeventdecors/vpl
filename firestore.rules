@@ -1,0 +1,64 @@
+rules_version = '2';
+
+// Who can use the app is the list of documents in "members".
+// The document id is the person's Gmail address in small letters.
+// Its field "role" is one of: admin (edit and manage people), edit, view.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+    function myEmail() {
+      return request.auth.token.email.lower();
+    }
+    // A person who is not on the list has no document here, so this fails and access is refused.
+    function myRole() {
+      let mail = request.auth.token.email.lower();
+      return get(/databases/$(database)/documents/members/$(mail)).data.role;
+    }
+    function canView() {
+      return signedIn() && myRole() in ['admin', 'edit', 'view'];
+    }
+    function canEdit() {
+      return signedIn() && myRole() in ['admin', 'edit'];
+    }
+    function isAdmin() {
+      return signedIn() && myRole() == 'admin';
+    }
+    function stamped() {
+      return request.resource.data.updatedBy == myEmail();
+    }
+
+    match /events/{id} {
+      allow read: if canView();
+      allow create, update: if canEdit() && stamped() && request.resource.data.date is string;
+      allow delete: if canEdit();
+    }
+    match /payments/{id} {
+      allow read: if canView();
+      allow create, update: if canEdit() && stamped() && request.resource.data.amount is number && request.resource.data.amount > 0;
+      allow delete: if canEdit();
+    }
+    match /receipts/{id} {
+      allow read: if canView();
+      allow create, update: if canEdit() && stamped() && request.resource.data.amount is number && request.resource.data.amount > 0;
+      allow delete: if canEdit();
+    }
+    match /settings/{id} {
+      allow read: if canView();
+      allow create, update: if canEdit() && stamped();
+    }
+
+    match /members/{mail} {
+      // Everyone may look up only their own entry. Only an admin sees the whole list.
+      allow get: if signedIn() && (mail == myEmail() || isAdmin());
+      allow list: if isAdmin();
+      // Nobody can change their own access, so an admin can't be locked out by mistake.
+      allow create, update: if isAdmin() && mail != myEmail() && mail == mail.lower()
+        && request.resource.data.keys().hasOnly(['role'])
+        && request.resource.data.role in ['admin', 'edit', 'view'];
+      allow delete: if isAdmin() && mail != myEmail();
+    }
+  }
+}
