@@ -418,19 +418,34 @@ function xlsx(L){
    ['xl/styles.xml',H+`<styleSheet xmlns="${N}spreadsheetml/2006/main"><numFmts count="2"><numFmt numFmtId="164" formatCode="[&gt;=10000000]##\\,##\\,##\\,##0.00;[&gt;=100000]##\\,##\\,##0.00;#,##0.00"/><numFmt numFmtId="165" formatCode="dd\\-mm\\-yyyy"/></numFmts><fonts count="4"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="15"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF${dkC().slice(1).toUpperCase()}"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="8"><xf/><xf fontId="1" applyFont="1"/><xf fontId="2" fillId="2" applyFont="1" applyFill="1"/><xf numFmtId="164" applyNumberFormat="1"/><xf numFmtId="165" applyNumberFormat="1"/><xf fontId="3" applyFont="1"/><xf fontId="3" numFmtId="164" applyFont="1" applyNumberFormat="1"/><xf fontId="2" fillId="2" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="right"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`],
    ...L.map((r,i)=>[`xl/worksheets/sheet${i+1}.xml`,sheet(r)])]);
 }
-async function pdf(r){ // each page is drawn on a canvas, so Telugu names print correctly
-  await document.fonts?.ready;const W=1754,H=1240,M=70,ff=getComputedStyle(document.body).fontFamily,wt=sum(r.cols,c=>c[1]),k=(W-2*M)/wt,pg=[];let c,g,y;
-  const F=(s,w=400)=>g.font=`${w} ${s}px ${ff}`,fit=(t,w)=>{t=String(t);if(g.measureText(t).width<=w)return t;while(t&&g.measureText(t+'…').width>w)t=t.slice(0,-1);return t+'…'};
-  const hd=()=>{let x=M;g.fillStyle=dkC();g.fillRect(M,y,W-2*M,40);g.fillStyle='#fff';F(20,600);for(const[t,w,ty]of r.cols){g.textAlign=/[nc]/.test(ty)?'right':'left';g.fillText(fit(t,w*k-14),/[nc]/.test(ty)?x+w*k-8:x+8,y+27);x+=w*k}y+=40};
-  const np=()=>{c=document.createElement('canvas');c.width=W;c.height=H;g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,W,H);y=M;pg.push(c)};
-  np();g.fillStyle='#211318';F(36,700);g.fillText(r.title,M,y+30);y+=66;F(21);g.fillStyle='#655158';g.fillText(r.sub+'. Printed '+dm(today()),M,y);y+=30;
-  let x=M;for(const[a,b,ty]of r.sums){const tx=ty==='c'?String(b):rs(b);g.fillStyle='#655158';F(20);g.fillText(a,x,y+22);const w1=g.measureText(a).width;g.fillStyle='#211318';F(28,700);g.fillText(tx,x,y+56);x+=Math.max(w1,g.measureText(tx).width)+54}y+=84;hd();
-  for(const w of r.rows){if(y>H-M-40){np();hd()}x=M;F(20);g.fillStyle='#211318';w.forEach((v,i)=>{const[,cw,ty]=r.cols[i],s=v==null||v===''?'':ty==='n'?rs(v):ty==='d'?dm(v):v;g.textAlign=/[nc]/.test(ty)?'right':'left';g.fillText(fit(s,cw*k-14),/[nc]/.test(ty)?x+cw*k-8:x+8,y+26);x+=cw*k});y+=38;g.fillStyle='#ddd';g.fillRect(M,y-1,W-2*M,1)}
-  pg.forEach((p,i)=>{g=p.getContext('2d');F(18);g.fillStyle='#655158';g.textAlign='right';g.fillText(`Page ${i+1} of ${pg.length}`,W-M,H-30)});
-  const jp=await Promise.all(pg.map(p=>new Promise((o,e)=>p.toBlob(b=>b?b.arrayBuffer().then(a=>o(new Uint8Array(a)),e):e(Error('canvas')),'image/jpeg',.92)))),O=[],out=[enc('%PDF-1.4\n')],n=pg.length;let len=out[0].length;
+const flate=async b=>new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer());
+async function pdf(r){ // each page is drawn on a canvas at 360 dots per inch, so Telugu names print correctly and stay sharp. Stored without loss
+  await document.fonts?.ready;const W=1754,H=1240,M=70,Z=2.4,PW=Math.round(W*Z),PH=Math.round(H*Z),ff=getComputedStyle(document.body).fontFamily,hc=dkC(),im=[];
+  const c=document.createElement('canvas'),g=c.getContext('2d',{willReadFrequently:true});await Promise.all([400,600,700].map(w=>document.fonts?.load(`${w} 20px ${ff}`,'₹Aఅ'))).catch(()=>{});
+  // columns fit what is in them: empty ones are left out, headings wrap to two lines, only long names are shortened
+  const say=(v,ty)=>v==null||v===''?'':ty==='n'?rs(v):ty==='d'?dm(v):String(v),use=r.cols.map((_,i)=>i).filter(i=>!r.rows.length||r.rows.some(w=>w[i]!=null&&w[i]!=='')),cols=use.map(i=>r.cols[i]),rows=r.rows.map(w=>use.map(i=>w[i]));
+  const mw=(t,z,w)=>{g.font=`${w} ${z}px ${ff}`;return g.measureText(t).width},two2=t=>{const w=t.split(' ');let b=[t],m=1e9;for(let i=1;i<w.length;i++){const a=[w.slice(0,i).join(' '),w.slice(i).join(' ')],q=Math.max(...a.map(x=>mw(x,20,600)));if(q<m){m=q;b=a}}return b};
+  const heads=cols.map(c=>two2(c[0])),room=W-2*M;let z=20,cw;
+  for(;z>=14;z--){const nat=cols.map((c,i)=>Math.max(...heads[i].map(t=>mw(t,z,600)),...rows.map(w=>mw(say(w[i],c[2]),z,400)))+18),fx=cols.map((c,i)=>c[2]!=='t'||nat[i]<170),t=sum(nat,x=>x);
+    if(t<=room){cw=nat.map(x=>x*room/t);break}const f=sum(nat.filter((_,i)=>fx[i]),x=>x),fl=t-f;cw=nat.map((x,i)=>fx[i]?x:Math.max(150,x*(room-f)/fl));if(sum(cw,x=>x)<=room+1)break}
+  {const t=sum(cw,x=>x);if(t>room)cw=cw.map(x=>x*room/t)}z=Math.max(14,z);const hh=heads.some(h=>h.length>1)?62:40;
+  // the first run only counts the pages, the second draws and stores them one at a time to keep memory low
+  const run=async tot=>{let y,n=0;const real=!!tot,tx=(t,x,yy)=>{if(real)g.fillText(t,x,yy)},bx=(...a)=>{if(real)g.fillRect(...a)};
+    const F=(z,w=400)=>g.font=`${w} ${z}px ${ff}`,fit=(t,w)=>{t=String(t);if(g.measureText(t).width<=w)return t;while(t&&g.measureText(t+'…').width>w)t=t.slice(0,-1);return t+'…'};
+    const hd=()=>{let x=M;g.fillStyle=hc;bx(M,y,W-2*M,hh);g.fillStyle='#fff';F(z,600);cols.forEach(([,,ty],i)=>{const R=/[nc]/.test(ty),h=heads[i],w=cw[i];g.textAlign=R?'right':'left';h.forEach((t,q)=>tx(fit(t,w-14),R?x+w-8:x+8,y+hh/2+7+(q-(h.length-1)/2)*24));x+=w});y+=hh};
+    const np=()=>{n++;y=M;if(real){c.width=PW;c.height=PH;g.setTransform(Z,0,0,Z,0,0);g.fillStyle='#fff';g.fillRect(0,0,W,H)}};
+    const end=async()=>{if(!real)return;F(18);g.fillStyle='#4a3b41';g.textAlign='right';g.fillText(`Page ${n} of ${tot}`,W-M,H-30);
+      if(window.CompressionStream){const d=g.getImageData(0,0,PW,PH).data,o=new Uint8Array(PW*PH*3);for(let a=0,b=0;a<d.length;a+=4){o[b++]=d[a];o[b++]=d[a+1];o[b++]=d[a+2]}im.push(['FlateDecode',await flate(o)])}
+      else im.push(['DCTDecode',await new Promise((o,e)=>c.toBlob(b=>b?b.arrayBuffer().then(a=>o(new Uint8Array(a)),e):e(Error('canvas')),'image/jpeg',.98))])};
+    np();g.textAlign='left';g.fillStyle='#111';F(36,700);tx(r.title,M,y+30);y+=66;F(21);g.fillStyle='#4a3b41';tx(r.sub+'. Printed '+dm(today()),M,y);y+=30;
+    let x=M;for(const[a,b,ty]of r.sums){const t=ty==='c'?String(b):rs(b);g.fillStyle='#4a3b41';F(20);tx(a,x,y+22);const w1=g.measureText(a).width;g.fillStyle='#111';F(28,700);tx(t,x,y+56);x+=Math.max(w1,g.measureText(t).width)+54}y+=84;hd();
+    for(const w of rows){if(y>H-M-40){await end();np();hd()}x=M;F(z);g.fillStyle='#111';w.forEach((v,i)=>{const ty=cols[i][2],a=cw[i],R=/[nc]/.test(ty);g.textAlign=R?'right':'left';tx(fit(say(v,ty),a-14),R?x+a-8:x+8,y+26);x+=a});y+=38;g.fillStyle='#ccc';bx(M,y-1,W-2*M,1)}
+    await end();return n};
+  await run(await run(0));c.width=c.height=0;
+  const O=[],out=[enc('%PDF-1.4\n')],n=im.length;let len=out[0].length;
   const ob=(...a)=>{const b=join([enc(O.length+1+' 0 obj\n'),...a.map(z=>typeof z==='string'?enc(z):z),enc('\nendobj\n')]);O.push(len);len+=b.length;out.push(b)};
-  ob('<</Type/Catalog/Pages 2 0 R>>');ob(`<</Type/Pages/Count ${n}/Kids[${pg.map((_,i)=>3+i*3+' 0 R').join(' ')}]>>`);
-  jp.forEach((j,i)=>{const a=3+i*3,s='q 842 0 0 595 0 0 cm /I Do Q';ob(`<</Type/Page/Parent 2 0 R/MediaBox[0 0 842 595]/Resources<</XObject<</I ${a+2} 0 R>>>>/Contents ${a+1} 0 R>>`);ob(`<</Length ${s.length}>>stream\n${s}\nendstream`);ob(`<</Type/XObject/Subtype/Image/Width ${W}/Height ${H}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${j.length}>>stream\n`,j,'\nendstream')});
+  ob('<</Type/Catalog/Pages 2 0 R>>');ob(`<</Type/Pages/Count ${n}/Kids[${im.map((_,i)=>3+i*3+' 0 R').join(' ')}]>>`);
+  im.forEach(([f,d],i)=>{const a=3+i*3,q='q 842 0 0 595 0 0 cm /I Do Q';ob(`<</Type/Page/Parent 2 0 R/MediaBox[0 0 842 595]/Resources<</XObject<</I ${a+2} 0 R>>>>/Contents ${a+1} 0 R>>`);ob(`<</Length ${q.length}>>stream\n${q}\nendstream`);ob(`<</Type/XObject/Subtype/Image/Width ${PW}/Height ${PH}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/${f}/Length ${d.length}>>stream\n`,d,'\nendstream')});
   out.push(enc(`xref\n0 ${O.length+1}\n0000000000 65535 f \n${O.map(o=>String(o).padStart(10,'0')+' 00000 n \n').join('')}trailer\n<</Size ${O.length+1}/Root 1 0 R>>\nstartxref\n${len}\n%%EOF`));return join(out);
 }
 async function save(t,r0){try{if(t==='all')return await dl.save({filename:`green-city-everything-${today()}.xlsx`,data:xlsx(whole())});const r=r0||report();await dl.save({filename:r.file+'.'+t,data:t==='xlsx'?xlsx([r]):await pdf(r)})}catch(e){if(e?.code!=='declined')toast('The file was not saved. Please try again.')}}
@@ -604,7 +619,7 @@ $('ppB').addEventListener('click',()=>{$('menu').close();$('ppM').textContent=''
 $('ppR').addEventListener('click',async e=>{const b=e.target.closest('[data-rm]');if(!b)return;if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap again to remove';return}try{await web.people.remove(b.dataset.rm)}catch(x){$('ppM').textContent=why(x)}});
 $('ppF').addEventListener('submit',async e=>{e.preventDefault();const m=$('ppE').value.trim().toLowerCase();if(!/^[^\s@/]+@[^\s@/]+\.[a-z]{2,}$/.test(m)){$('ppM').textContent='Enter a full Gmail address.';return}if(m===web.email){$('ppM').textContent='You can’t change your own access.';return}
   try{await web.people.set(m,$('ppL').value);$('ppE').value='';$('ppM').textContent=''}catch(x){$('ppM').textContent=why(x)}});
-const VER='4.0';$('ver').textContent='Version '+VER;let upT=0,upS='',upZ=0;
+const VER='4.1';$('ver').textContent='Version '+VER;let upT=0,upS='',upZ=0;
 async function newest(){const t=await(await fetch(location.pathname,{cache:'no-store'})).text();return t.match(/const VER='([\d.]+)'/)?.[1]}
 async function check(quiet){upT=Date.now();if(!quiet)$('upM').textContent='Checking…';
   try{const v=await newest();if(v&&v!==VER){$('upM').textContent=`Version ${v} is ready.`;$('upB').textContent='Update now';$('upB').classList.add('p');$('upB').dataset.go2=1;if(!quiet||v!==upS||Date.now()>upZ){$('up1').textContent=`New version ${v} is available`;$('upP').hidden=false}}else if(!quiet)$('upM').textContent='You have the latest version.'}
