@@ -42,9 +42,9 @@ You add everyone else later inside the app.
 
 ## Every day
 
-- **Add or remove people:** Menu > People who can sign in. Choose *Add and edit*, *View only*, or *Edit and manage people*.
-- **Backup:** Menu > Download backup. Keep the file private, because it holds customer names and phone numbers. Don't put it in this repository.
-- **Move records from the Claude version:** download a backup there, then Menu > Restore a backup here.
+- **Add or remove people:** Settings > People who can sign in. Choose *Add and edit*, *View only*, or *Edit and manage people*.
+- **Backup:** Settings > Download backup. Keep the file private, because it holds customer names and phone numbers. Don't put it in this repository.
+- **Move records from the Claude version:** download a backup there, then Settings > Restore a backup here.
 - **No internet:** the app still opens on a device that has signed in before. Changes are sent when it is back online.
 
 ## Check the access rules
