@@ -109,6 +109,7 @@ fieldset{border:0;padding:0;margin:0}legend{padding:0;font-weight:600;margin-bot
 <dialog id="ppl" aria-labelledby="pt"><div class="in"><h2 id="pt">People who can sign in</h2><p class="mut">Only these Gmail addresses can open the app. Send them the website link after adding them.</p><div id="ppR"></div><form id="ppF" novalidate style="padding:0;overflow:visible"><label for="ppE">Gmail address<input id="ppE" type="email" autocomplete="off" autocapitalize="none"></label><label for="ppL">They can<select id="ppL"><option value="edit">Add and edit</option><option value="view">View only</option><option value="admin">Edit and manage people</option></select></label><p id="ppM" role="alert" class="due"></p><button class="p">Add person</button></form><div class="ft"><button data-close>Close</button></div></div></dialog>
 <div id="toast" role="status" hidden><span></span><button>Undo</button></div>
 <script>
+'use strict'; // keeps functions such as open() inside this block, so window.open still works for Google sign-in
 {
 const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const num=v=>Number.isFinite(+v)?+v:0,rs=v=>(v<0?'−':'')+'₹'+Math.abs(num(v)).toLocaleString('en-IN',{maximumFractionDigits:2});
