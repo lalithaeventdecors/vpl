@@ -73,7 +73,7 @@ td .lk{border:0;background:none;padding:0;min-height:0;text-align:left;color:var
 body.ro .wr{display:none!important}body.locked>header,body.locked>nav,body.locked>main{display:none}
 #gate{min-height:100vh;min-height:100dvh;display:grid;place-content:center;justify-items:center;text-align:center;gap:14px;padding:24px;background:var(--red);color:#fff}#gate p{max-width:26rem}#gate button{background:var(--gold);border-color:var(--gold);color:#3a0a18;min-height:52px;padding-inline:26px;font-size:1.08rem}
 </style>
-<div id="gate" hidden><h1></h1><p></p><button></button></div>
+<div id="gate" hidden><h1></h1><p></p><button></button><div id="gbtn" style="min-height:44px;color-scheme:light"></div></div>
 <div id="note" role="status" hidden><div class="w"></div></div>
 <nav><div class="w" role="tablist"><button role="tab" data-t="d">Home</button><button role="tab" data-t="u">Customers</button><button role="tab" data-t="e">Functions</button><button role="tab" data-t="c">Payments</button><button role="tab" data-t="l">Ledger</button></div></nav>
 <main class="w"><section id="hero" hidden>
@@ -447,12 +447,12 @@ function listen(){
   db.doc('settings/old').onSnapshot(s=>{if(s.metadata.fromCache&&!s.exists&&!ready.o)return;old=s.exists?strip(s.data()):null;ready.o=1;draw();restore()},fail);
   db.doc('settings/rent').onSnapshot(s=>{if(s.exists)R={...DEF,...strip(s.data())}},()=>{});
 }
-function gate(h,p,b,f){document.body.classList.toggle('locked',!!h);$('gate').hidden=!h;if(!h)return;document.querySelectorAll('dialog[open]').forEach(d=>d.close());const[a,c,d]=$('gate').children;a.textContent=h;c.textContent=p;d.hidden=!b;d.textContent=b||'';d.onclick=f||null}
+function gate(h,p,b,f,g){document.body.classList.toggle('locked',!!h);$('gate').hidden=!h;if(!h)return;document.querySelectorAll('dialog[open]').forEach(d=>d.close());const[a,c,d]=$('gate').children;a.textContent=h;c.textContent=p;d.hidden=!b;d.textContent=b||'';d.onclick=f||null;$('gbtn').textContent='';$('gbtn').hidden=!g;if(g)g($('gbtn'))}
 /* website version: Google sign-in and Firestore live in firebase.js */
 function site(m){web=m;const s=m.stage,T1='Green City Function Hall';
   if(s==='setup')return gate(T1,'This website is not connected to its database yet. Follow the setup steps in README.md.');
   if(s==='error')return gate(T1,m.message,'Try again',()=>location.reload());
-  if(s==='signin')return gate(T1,m.message||'Sign in with your Gmail account to see the rent records.','Sign in with Google',m.signIn);
+  if(s==='signin')return gate(T1,m.message||'Sign in with your Gmail account to see the rent records.',m.signIn&&'Sign in with Google',m.signIn,m.button);
   if(s==='denied')return gate('No access yet',`${m.email} is not on the list for this app. Ask the owner to add it.`,'Use another account',m.signOut);
   gate();db=m.db;document.body.classList.toggle('ro',m.role==='view');$('who').hidden=$('soB').hidden=false;$('who').textContent=`Signed in as ${m.email}${m.role==='view'?', view only':''}`;$('ppB').hidden=m.role!=='admin';draw();listen()}
 $('soB').addEventListener('click',()=>web.signOut());
@@ -466,7 +466,7 @@ draw();
   if(!window.claude?.use){
     dl={save:async({filename,data})=>{const u=URL.createObjectURL(new Blob([data])),a=document.createElement('a');a.href=u;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(u),60000)}};
     gate('Green City Function Hall','Opening…');
-    try{await(await import('./firebase.js?v=2')).start(site)}catch(e){console.error(e);gate('Green City Function Hall','The app could not start. Check your internet connection.','Try again',()=>location.reload())}
+    try{await(await import('./firebase.js?v=3')).start(site)}catch(e){console.error(e);gate('Green City Function Hall','The app could not start. Check your internet connection.','Try again',()=>location.reload())}
     return}
   const slow=setTimeout(()=>note('Can’t reach the data. Check your internet connection.'),10000);
   window.claude.use('downloads').then(d=>{dl=d;$('bkB').hidden=!d;draw()}).catch(()=>{});

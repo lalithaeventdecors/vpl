@@ -1,6 +1,6 @@
 // Google sign-in and live data for the website version.
 // It gives index.html the same small database interface that the Claude version has.
-import { firebaseConfig } from './firebase-config.js';
+import { firebaseConfig, googleClientId } from './firebase-config.js?v=3';
 
 const SDK = 'https://www.gstatic.com/firebasejs/12.19.0/';
 
@@ -35,9 +35,46 @@ export async function start(show) {
     }
   };
 
+  // Google's own button. It works in Safari on iPhone, where Firebase's helper page can lose its place.
+  // The Firebase window (signIn above) stays as the second choice if Google's script can't load.
+  const gsi = new Promise((ok, no) => {
+    const el = document.createElement('script');
+    el.src = 'https://accounts.google.com/gsi/client';
+    el.async = true;
+    el.onload = () => ok(window.google.accounts.id);
+    el.onerror = no;
+    document.head.append(el);
+    setTimeout(no, 10000);
+  }).then(id => {
+    id.initialize({
+      client_id: googleClientId,
+      ux_mode: 'popup',
+      auto_select: false,
+      callback: async answer => {
+        show({ stage: 'signin', busy: true, message: 'Signing in\u2026' });
+        try {
+          await U.signInWithCredential(auth, U.GoogleAuthProvider.credential(answer.credential));
+        } catch (e) {
+          console.error(e);
+          askSignIn(`${WHY[e.code] || 'Sign-in did not work. Try again.'} (${e.code || e.message})`);
+        }
+      }
+    });
+    return id;
+  });
+  gsi.catch(() => {});
+  const askSignIn = message => {
+    show({ stage: 'signin', busy: true, message: message || 'Opening\u2026' });
+    gsi.then(
+      id => auth.currentUser || show({ stage: 'signin', message, button: box => id.renderButton(box, { theme: 'outline', size: 'large', text: 'signin_with', shape: 'pill', width: 260 }) }),
+      () => auth.currentUser || show({ stage: 'signin', message, signIn })
+    );
+  };
+
   // Signing out also removes the copy of the data kept on this device.
   const signOut = async () => {
     try {
+      window.google?.accounts?.id?.disableAutoSelect();
       await U.signOut(auth);
       await F.terminate(fs);
       await F.clearIndexedDbPersistence(fs);
@@ -49,7 +86,7 @@ export async function start(show) {
   U.onAuthStateChanged(auth, user => {
     stopMember?.();
     stopMember = null;
-    if (!user) return show({ stage: 'signin', signIn });
+    if (!user) return askSignIn();
     const email = (user.email || '').toLowerCase();
     if (!email) return show({ stage: 'denied', email: 'This account', signOut });
 

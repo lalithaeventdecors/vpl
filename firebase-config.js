@@ -6,3 +6,6 @@ export const firebaseConfig = {
   projectId: "vpl-rent",
   appId: "1:166975779079:web:3cabab4ecc0aed690015a2"
 };
+
+// Google login for this website (also not secret).
+export const googleClientId = "166975779079-b3akc7c44sbks85md68tosq8u5s42i64.apps.googleusercontent.com";
