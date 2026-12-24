@@ -235,7 +235,7 @@ const V={
   sums:[['Cash',paid(l,true)],['Cheque',sum(l.filter(p=>p.mode==='cheque'),amt)],['Online',sum(l.filter(p=>p.mode!=='cash'&&p.mode!=='cheque'),amt)],['Total',sum(l,amt)]],cols:payC(p=>ev(p.eventId)?evN(ev(p.eventId)):'Advance'),more:[['Before GST',12,'n',p=>p.gstPct?p.base:null],['GST',10,'n',p=>p.gstPct?amt(p)-num(p.base):null]],act:p=>edB('p',p.id),card:p=>payRow(p,'p')}},
  l(){const{rows,op,dr,cr,g}=ledger();return{file:'ledger',title:'Rent ledger to Vizag Profiles',rows,def:null,none:!rows.length&&!op&&['The ledger is empty','Completed functions and payments to VPL show here by date.'],
   sums:[...(range.f?[['Brought forward',op]]:[]),['Rent with GST',dr],['GST in that',g],['Paid',cr],['Balance',op+dr-cr]],
-  cols:[['Date',11,'d',r=>r.date],['Details',22,'t',r=>r.t],['Invoice / Ref',14,'t',r=>r.ref],['Bank part',11,'n',r=>r.bank],['GST',9,'n',r=>r.gst],['Cash part',10,'n',r=>r.cash],['Rent total',11,'n',r=>r.dr||null],['Paid',11,'n',r=>r.cr||null],['Balance',12,'n',r=>r.bal]],
+  cols:[['Date',11,'d',r=>r.date],['Details',22,'t',r=>r.t,r=>r.id?`<button class="lk" data-k="p" data-id="${esc(r.id)}">${esc(r.t)}</button>`:esc(r.t)],['Invoice / Ref',14,'t',r=>r.ref],['Bank part',11,'n',r=>r.bank],['GST',9,'n',r=>r.gst],['Cash part',10,'n',r=>r.cash],['Rent total',11,'n',r=>r.dr||null],['Paid',11,'n',r=>r.cr||null],['Balance',12,'n',r=>r.bal]],
   card:r=>`<div class="cr"><span><b>${esc(r.t)}</b><span class="mut">${esc([dm(r.date),r.ref].filter(Boolean).join(', '))}</span></span><span><b class="n">${r.dr?'Rent '+rs(r.dr):'Paid '+rs(r.cr)}</b><span class="mut n">Balance ${rs(r.bal)}</span></span></div>`}},
  o(){let b=num(old?.amount);const l=oldP().sort(up).map(p=>({...p,bal:b-=amt(p)}));return{file:'old-balance',title:'Old balance to Vizag Profiles',sub:old?'Owed at '+dm(old.asOf):'',rows:l,def:[0,-1],sums:[['Owed at '+dm(old?.asOf),num(old?.amount)],['Paid',sum(l,amt)],[oldLeft()<0?'Paid extra':'Left to pay',Math.abs(oldLeft())]],
   cols:[...payC().filter((_,i)=>i!==1&&i!==2),['Balance after',13,'n',p=>p.bal]],act:p=>edB('p',p.id),card:p=>payRow(p,'p')}}
@@ -279,7 +279,7 @@ function dash(){
 }
 function ledger(){
   let b=0,op=0;const A=[...E.filter(done).map(e=>({date:e.date,o:0,t:evN(e)+' rent',ref:e.invoice,bank:num(e.bank),gst:gst(e),cash:num(e.cash),dr:tot(e),cr:0})),
-   ...cur().map(p=>{const e=ev(p.eventId);return{date:p.date,o:1,t:mn(p.mode)+(e?', '+evN(e):''),ref:p.ref,dr:0,cr:amt(p)}})].sort((a,b)=>up(a,b)||a.o-b.o),rows=[];
+   ...cur().map(p=>{const e=ev(p.eventId);return{date:p.date,o:1,id:p.id,t:mn(p.mode)+(e?', '+evN(e):', no function linked'),ref:p.ref,dr:0,cr:amt(p)}})].sort((a,b)=>up(a,b)||a.o-b.o),rows=[];
   for(const r of A){b+=r.dr-r.cr;r.bal=b;if(inR(r))rows.push(r);else if(range.f&&r.date<range.f)op=b}
   return{rows,op,dr:sum(rows,r=>r.dr),cr:sum(rows,r=>r.cr),g:sum(rows,r=>r.gst||0)};
 }
@@ -444,9 +444,10 @@ $('f').addEventListener('submit',async evt=>{evt.preventDefault();const F=form,v
   $('sv').disabled=true;try{const q=await store(F,W);$('dlg').close();toast(q?'Saved on this device. It will sync when the internet is back.':'Saved')}catch(e){bad(why(e))}$('sv').disabled=false;
 });
 $('del').addEventListener('click',async()=>{const{kind,id}=form,x=COL[kind][1]().find(i=>i.id===id),p=COL[kind][0]+'/'+id;if(!x)return;clearTimeout(at0);form.stop=1;$('del').disabled=true;
-  const own=kind==='e'?C.filter(c=>c.eventId===id):[]; // a function takes its customer payments with it; payments to VPL stay
-    try{await db.doc(p).delete();for(const c of own)await db.doc('receipts/'+c.id).delete();$('dlg').close();if(kind==='e'&&$('det').open)$('det').close();
-    toast({e:own.length?'Function and its customer payments deleted':'Function deleted',p:'Payment deleted',c:'Payment deleted'}[kind],async()=>{await db.doc(p).set(strip(x));for(const c of own)await db.doc('receipts/'+c.id).set(strip(c))})}catch(e){$('err').textContent=why(e)}$('del').disabled=false});
+  // a function takes its customer payments with it, and the VPL payments recorded from them. Other payments to VPL stay
+    const rc=kind==='e'?C.filter(c=>c.eventId===id):kind==='c'?[x]:[],own=[...(kind==='e'?rc.map(c=>['receipts/'+c.id,strip(c)]):[]),...P.filter(q=>rc.some(c=>c.id===q.receiptId)).map(q=>['payments/'+q.id,strip(q)])],left=kind==='e'?P.filter(q=>q.eventId===id&&!own.some(o=>o[0]==='payments/'+q.id)).length:0;
+    try{await db.doc(p).delete();for(const[q]of own)await db.doc(q).delete();$('dlg').close();if(kind==='e'&&$('det').open)$('det').close();
+    toast(kind!=='e'?own.length?'Payment and its VPL payment deleted':'Payment deleted':(own.length?'Function and its payments deleted.':'Function deleted.')+(left?` ${left} separate VPL payment${left>1?'s':''} kept.`:''),async()=>{await db.doc(p).set(strip(x));for(const[q,d]of own)await db.doc(q).set(d)})}catch(e){$('err').textContent=why(e)}$('del').disabled=false});
 $('toast').lastElementChild.addEventListener('click',async()=>{const u=undo;$('toast').hidden=true;if(u)try{await u();toast('Restored')}catch(e){toast(why(e),u)}});
 $('cx').addEventListener('click',async()=>{const F=form;clearTimeout(at0);if(!F.edit||!F.dirty){F.stop=!F.edit;return $('dlg').close()}F.stop=1;$('dlg').close();
   try{await chain;for(const p in F.was)if(F.now[p]!==F.was[p])await(F.was[p]?db.doc(p).set(F.was[p]):db.doc(p).delete());toast('Changes undone')}catch(e){toast(why(e))}});
@@ -509,7 +510,7 @@ $('ppB').addEventListener('click',()=>{$('menu').close();$('ppM').textContent=''
 $('ppR').addEventListener('click',async e=>{const b=e.target.closest('[data-rm]');if(!b)return;if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap again to remove';return}try{await web.people.remove(b.dataset.rm)}catch(x){$('ppM').textContent=why(x)}});
 $('ppF').addEventListener('submit',async e=>{e.preventDefault();const m=$('ppE').value.trim().toLowerCase();if(!/^[^\s@/]+@[^\s@/]+\.[a-z]{2,}$/.test(m)){$('ppM').textContent='Enter a full Gmail address.';return}if(m===web.email){$('ppM').textContent='You can’t change your own access.';return}
   try{await web.people.set(m,$('ppL').value);$('ppE').value='';$('ppM').textContent=''}catch(x){$('ppM').textContent=why(x)}});
-const VER='3.0';$('ver').textContent='Version '+VER;let upT=0;
+const VER='3.1';$('ver').textContent='Version '+VER;let upT=0;
 async function newest(){const t=await(await fetch(location.pathname,{cache:'no-store'})).text();return t.match(/const VER='([\d.]+)'/)?.[1]}
 async function check(quiet){upT=Date.now();if(!quiet)$('upM').textContent='Checking…';
   try{const v=await newest();if(v&&v!==VER){$('upM').textContent=`Version ${v} is ready.`;$('upB').textContent='Update now';$('upB').classList.add('p');$('upB').dataset.go2=1}else if(!quiet)$('upM').textContent='You have the latest version.'}
