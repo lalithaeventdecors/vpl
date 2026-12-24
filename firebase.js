@@ -15,21 +15,23 @@ export async function start(show) {
     localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager() })
   });
 
+  const WHY = {
+    'auth/popup-blocked': 'Your browser blocked the Google window. Allow pop-ups for this site, then try again.',
+    'auth/popup-closed-by-user': 'The Google window closed before sign-in finished. Try again.',
+    'auth/unauthorized-domain': 'This web address is not in the Firebase list of authorized domains yet.',
+    'auth/network-request-failed': 'Google could not be reached. Check your internet, or turn off any ad blocker for this site.'
+  };
   const signIn = async () => {
     const provider = new U.GoogleAuthProvider();
     provider.setCustomParameters({ prompt: 'select_account' });
+    const opening = U.signInWithPopup(auth, provider);   // first, so the browser sees it as part of the click
+    show({ stage: 'signin', signIn, message: 'Opening the Google window. If you don\u2019t see it, look behind this window.' });
     try {
-      await U.signInWithPopup(auth, provider);
+      await opening;
     } catch (e) {
-      const quiet = ['auth/popup-closed-by-user', 'auth/cancelled-popup-request'];
-      if (quiet.includes(e.code)) return;
+      if (e.code === 'auth/cancelled-popup-request') return;   // a newer click replaced this one
       console.error(e);
-      show({
-        stage: 'signin', signIn,
-        message: e.code === 'auth/popup-blocked' ? 'Your browser blocked the Google window. Allow pop-ups for this site and try again.'
-          : e.code === 'auth/unauthorized-domain' ? 'This web address is not in the Firebase list of authorized domains yet. See README.md.'
-          : 'Sign-in did not work. Check your internet and try again.'
-      });
+      show({ stage: 'signin', signIn, message: `${WHY[e.code] || 'Sign-in did not work.'} (${e.code || e.message})` });
     }
   };
 

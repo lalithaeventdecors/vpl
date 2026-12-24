@@ -465,7 +465,7 @@ draw();
   if(!window.claude?.use){
     dl={save:async({filename,data})=>{const u=URL.createObjectURL(new Blob([data])),a=document.createElement('a');a.href=u;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(u),60000)}};
     gate('Green City Function Hall','Opening…');
-    try{await(await import('./firebase.js')).start(site)}catch(e){console.error(e);gate('Green City Function Hall','The app could not start. Check your internet connection.','Try again',()=>location.reload())}
+    try{await(await import('./firebase.js?v=2')).start(site)}catch(e){console.error(e);gate('Green City Function Hall','The app could not start. Check your internet connection.','Try again',()=>location.reload())}
     return}
   const slow=setTimeout(()=>note('Can’t reach the data. Check your internet connection.'),10000);
   window.claude.use('downloads').then(d=>{dl=d;$('bkB').hidden=!d;draw()}).catch(()=>{});
