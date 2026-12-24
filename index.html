@@ -406,7 +406,9 @@ $('f').addEventListener('submit',async evt=>{evt.preventDefault();const v=vals()
   $('sv').disabled=true;try{let q;for(const[p,d]of W)q=(await db.doc(p).set(d))?.pending||q;$('dlg').close();toast(q?'Saved on this device. It will sync when the internet is back.':'Saved')}catch(e){bad(why(e))}$('sv').disabled=false;
 });
 $('del').addEventListener('click',async()=>{const{kind,id}=form,x=COL[kind][1]().find(i=>i.id===id),p=COL[kind][0]+'/'+id;if(!x)return;$('del').disabled=true;
-  try{await db.doc(p).delete();$('dlg').close();toast({e:'Function deleted. Its payments are kept.',p:'Payment deleted',c:'Receipt deleted. Payments to VPL are kept.'}[kind],()=>db.doc(p).set(strip(x)))}catch(e){$('err').textContent=why(e)}$('del').disabled=false});
+  const own=kind==='e'?C.filter(c=>c.eventId===id):[]; // a function takes its customer payments with it; payments to VPL stay
+    try{await db.doc(p).delete();for(const c of own)await db.doc('receipts/'+c.id).delete();$('dlg').close();if(kind==='e'&&$('det').open)$('det').close();
+    toast({e:own.length?'Function and its customer payments deleted':'Function deleted',p:'Payment deleted',c:'Payment deleted'}[kind],async()=>{await db.doc(p).set(strip(x));for(const c of own)await db.doc('receipts/'+c.id).set(strip(c))})}catch(e){$('err').textContent=why(e)}$('del').disabled=false});
 $('toast').lastElementChild.addEventListener('click',async()=>{const u=undo;$('toast').hidden=true;if(u)try{await u();toast('Restored')}catch(e){toast(why(e),u)}});
 $('cx').addEventListener('click',()=>$('dlg').close());$('dlg').addEventListener('close',()=>{form=null});
 const upd=e=>{if(!form)return;if(form.kind==='e'&&e.target.id==='name'&&e.type==='change'){const m=E.filter(x=>x.name===$('name').value).sort(dn);for(const k of['phone','place'])if(!$(k).value)$(k).value=m.find(x=>x[k])?.[k]||''}if(e.target.id==='amount'&&e.isTrusted)form.auto=false;if(e.type==='change'&&(e.target.id==='eventId'||e.target.id==='mode'))suggest(e.target.id==='eventId');sync(e.type==='change'&&e.target.id==='mode');calc()};
