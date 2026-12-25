@@ -380,7 +380,7 @@ function ledger(){
   const bal=rows.length?rows.at(-1).bal:op,all=rows.splice(0);rows.push(...keep('l',all).filter(r=>hit([r.t,r.ref,dm(r.date),r.dr,r.cr,r.st].join(' '))));
   return{rows,op,bal,dr:sum(rows,r=>r.dr),cr:sum(rows,r=>r.cr),g:sum(rows,r=>r.gst||0)};
 }
-/* ledger for download with one row per function. Its payments are lines under the name, and Balance is what is left for that function */
+/* ledger for download with one row per function. Its payments are lines under the name, Due is what is left for that function, and Balance adds up row by row */
 const paidOn=p=>{const t=p.at||p.updatedAt,d=t&&new Date(t);return dm(p.date)+(d&&!isNaN(d)&&iso(d.getFullYear(),d.getMonth(),d.getDate())===p.date?', '+d.toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'}):'')};
 const paidLn=p=>`Paid ${rs(p.amount)} on ${paidOn(p)} · ${[mn(p.mode),refT(p),p.bankName&&'received by '+p.bankName].filter(Boolean).join(', ')}`;
 function report1(){const f=fl.l||{},used=new Set,by=(a,z)=>up(a,z)||String(a.at||'').localeCompare(String(z.at||'')),pay=l=>({l,s:l.map(paidLn),cr:sum(l,amt)});
@@ -388,7 +388,7 @@ function report1(){const f=fl.l||{},used=new Set,by=(a,z)=>up(a,z)||String(a.at|
   for(const p of cur())if(!used.has(p.id)){const e=ev(p.eventId);G.push({date:p.date,o:1,st:'',t:e?evN(e)+', paid in advance':'Payment, no function linked',...pay([p])})}
   for(const x of G)x.bal=Math.round((num(x.dr)-x.cr)*100)/100;G.sort((a,z)=>up(a,z)||a.o-z.o);
   const some=!!(f.v||f.q||$('q').value.trim()),op=range.f&&!some?sum(G.filter(x=>x.date<range.f),x=>x.bal):0,rows=G.filter(x=>inR(x)&&(!f.v||x.st===f.v)&&(f.q!=='r'||x.e)&&(f.q!=='p'||x.l.length)&&hit([x.t,x.ref,x.st,dm(x.date),x.dr,...x.s].join(' '))),T=k=>sum(rows,x=>num(x[k]));
-  const stC=t=>({Paid:'#12703c',Unpaid:'#c20f33','Part paid':'#8a5300'})[t],C1=[['Date',11,'d',r=>r.date],['Details',46,'t',r=>({t:r.t,s:r.s})],['Invoice / Ref',14,'t',r=>r.ref],['Status',11,'t',r=>r.st&&({t:r.st,c:stC(r.st)})],['Bank part',11,'n',r=>r.bank],['GST',9,'n',r=>r.gst],['Cash part',10,'n',r=>r.cash],['Rent total',11,'n',r=>r.dr],['Paid',11,'n',r=>r.cr?{v:r.cr,c:'#12703c'}:null],['Balance',12,'n',r=>r.bal===0?{v:0,t:'Paid',c:'#12703c'}:{v:r.bal,c:r.bal>0?'#c20f33':''}]];
+  const stC=t=>({Paid:'#12703c',Unpaid:'#c20f33','Part paid':'#8a5300'})[t],C1=[['Date',11,'d',r=>r.date],['Details',46,'t',r=>({t:r.t,s:r.s})],['Invoice / Ref',14,'t',r=>r.ref],['Status',11,'t',r=>r.st&&({t:r.st,c:stC(r.st)})],['Bank part',11,'n',r=>r.bank],['GST',9,'n',r=>r.gst],['Cash part',10,'n',r=>r.cash],['Rent total',11,'n',r=>r.dr],['Paid',11,'n',r=>r.cr?{v:r.cr,c:'#12703c'}:null],['Due',12,'n',r=>r.bal===0?{v:0,t:'Paid',c:'#12703c'}:{v:r.bal,c:r.bal>0?'#c20f33':''}],['Balance',12,'n',r=>r.run]];let run=op;for(const x of rows)x.run=run=Math.round((run+x.bal)*100)/100;
   return{file:'green-city-ledger-by-function'+(range.f?'-'+range.f+(range.t!==range.f?'-to-'+range.t:''):''),title:'Rent ledger to Vizag Profiles',sub:'Lalitha Event Decors, Green City Function Hall. '+(range.f?'Functions from '+dm(range.f)+' to '+dm(range.t):'All dates'),sums:[...(op?[['Brought forward',op]]:[]),['Rent with GST',T('dr')],['GST in that',T('gst')],['Paid',T('cr')],['Balance',op+T('bal')]],cols:C1.map(c=>c.slice(0,3)),rows:rows.map(r=>C1.map(c=>c[3](r)))}}
 function oldV(){
   if(!old)return emp('No old balance set','Enter what was owed before you started this app.')+'<div class="row" style="justify-content:center"><button class="wr" data-k="o">Enter old balance</button></div>';
@@ -673,7 +673,7 @@ $('ppR').addEventListener('click',async e=>{const b=e.target.closest('[data-rm]'
 $('ppF').addEventListener('submit',async e=>{e.preventDefault();const m=$('ppE').value.trim().toLowerCase();if(!/^[^\s@/]+@[^\s@/]+\.[a-z]{2,}$/.test(m)){$('ppM').textContent='Enter a full Gmail address.';return}if(m===web.email){$('ppM').textContent='You can’t change your own access.';return}
   try{await web.people.set(m,$('ppL').value);$('ppE').value='';$('ppM').textContent=''}catch(x){$('ppM').textContent=why(x)}});
 {const x=$('spl');x.addEventListener('click',()=>x.remove());setTimeout(()=>x.remove(),2900)}
-const VER='4.6';$('ver').textContent='Version '+VER;let upT=0,upS='',upZ=0;
+const VER='4.7';$('ver').textContent='Version '+VER;let upT=0,upS='',upZ=0;
 async function newest(){const t=await(await fetch(location.pathname,{cache:'no-store'})).text();return t.match(/const VER='([\d.]+)'/)?.[1]}
 async function check(quiet){upT=Date.now();if(!quiet)$('upM').textContent='Checking…';
   try{const v=await newest();if(v&&v!==VER){$('upM').textContent=`Version ${v} is ready.`;$('upB').textContent='Update now';$('upB').classList.add('p');$('upB').dataset.go2=1;if(!quiet||v!==upS||Date.now()>upZ){$('up1').textContent=`New version ${v} is available`;$('upP').hidden=false}}else if(!quiet)$('upM').textContent='You have the latest version.'}
