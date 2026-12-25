@@ -195,7 +195,12 @@ const dkC=()=>({noir:'#7d5f2a','pop-dark':'#0d0d0d'})[look.style]||SK[look.style
 function applyLook(){const r=document.documentElement,k=SK[look.style],m=k[2]||look.mode,f=look.font==='theme'?(look.style.startsWith('pop')?'Urbanist':'Inter'):look.font;r.dataset.style=look.style;m==='auto'?delete r.dataset.mode:r.dataset.mode=m;look.style.startsWith('pop')||look.style==='noir'?r.style.removeProperty('--c'):r.style.setProperty('--c',k[1]);r.style.setProperty('--ff',f==='system-ui'?'system-ui':f==='Anek Telugu'?'"Anek Latin"':`"${f}"`);r.style.fontSize=look.size;
   $('ths').innerHTML=Object.entries(LOOK).map(([k,[t,o]])=>`<fieldset><legend>${t}</legend>${k==='mode'&&SK[look.style][2]?`<p class="mut">${SK[look.style][0]} is always ${SK[look.style][2]}.</p>`:''}<div class="ch${k==='style'?' sk':''}">${Object.entries(o).map(([v,n])=>`<button type="button" data-k="${k}" data-v="${v}" aria-pressed="${look[k]===v}"${k==='font'&&v!=='theme'?` style="font-family:'${v==='Anek Telugu'?'Anek Latin':v}',sans-serif"`:''}>${k==='style'?`<span class="pv" style="background:${SK[v][3]}"><u style="background:${SK[v][4]}"></u><em style="background:${SK[v][1]}"></em><s style="background:${SK[v][1]}"></s></span>`:''}${n}</button>`).join('')}</div></fieldset>`).join('')}
 applyLook();
-const setLook=()=>{applyLook();try{localStorage.setItem('look3',JSON.stringify(look))}catch{}};
+const keepLook=()=>{applyLook();try{localStorage.setItem('look3',JSON.stringify(look))}catch{}};
+/* theme, light or dark and font are shared by every device. Text size stays on this device, because a phone and a computer need different sizes */
+const shLook=()=>({style:look.style,mode:look.mode,font:look.font}),sendLook=()=>{if(db&&!document.body.classList.contains('ro'))db.doc('settings/look').set(shLook()).catch(e=>toast('The theme is changed only on this device. '+why(e)))};
+const setLook=()=>{keepLook();sendLook()};
+function gotLook(s){if(s.exists){const d=s.data();let n=0;for(const k of['style','mode','font'])if(d[k]in LOOK[k][1]&&d[k]!==look[k]){look[k]=d[k];n=1}if(n)keepLook()}
+  else if(!s.metadata.fromCache){let had;try{had=localStorage.getItem('look3')}catch{}if(had)sendLook()}}
 $('ths').addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(!b)return;const{k,v}=b.dataset;look[k]=v;setLook();$('ths').querySelector(`[data-k="${k}"][data-v="${v}"]`).focus()});
 for(const i of['mnB','mnS'])$(i).addEventListener('click',()=>{$('bkM').textContent='';$('bkG').hidden=true;$('menu').showModal()});$('thB').addEventListener('click',()=>{$('menu').close();$('thm').showModal()});$('thX').addEventListener('click',()=>$('thm').close());$('thR').addEventListener('click',()=>{look={...LD};setLook()});
 
@@ -213,7 +218,8 @@ const capT=(e,skip)=>{if(!e)return Infinity;const v=split(e,skip).b/(1+num(e.pct
 const all3=()=>ready.e&&ready.p&&ready.c&&ready.o,cur=()=>P.filter(p=>p.eventId!=='OLD'),oldP=()=>P.filter(p=>p.eventId==='OLD'),oldLeft=()=>num(old?.amount)-sum(oldP(),amt);
 const evN=e=>e.name||'Function',ev=id=>E.find(x=>x.id===id),up=(a,b)=>a.date<b.date?-1:a.date>b.date?1:0,dn=(a,b)=>up(b,a);
 const refT=p=>[p.ref&&(p.mode==='cheque'?'no. '+p.ref:p.ref),p.chequeDate&&'cheque dated '+dm(p.chequeDate)].filter(Boolean).join(', ');
-const note=t=>{$('note').hidden=!t;$('note').firstElementChild.textContent=t||''};
+const COPY='This is only a preview inside Claude. Your real records are on the website: <a href="https://lalithaeventdecors.github.io/vpl/" target="_blank" rel="noopener" style="color:inherit;font-weight:700">open the website</a>';
+const note=t=>{const c=!t&&!!window.claude?.use;$('note').hidden=!t&&!c;$('note').firstElementChild[c?'innerHTML':'textContent']=c?COPY:t||''};
 
 /* searchable pick list. strict: value must be one of the options, kept in a hidden input */
 const CB={},uniq=l=>[...new Set(l.map(x=>String(x||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
@@ -636,6 +642,7 @@ function listen(){
     if(!s.metadata.fromCache)$('syn').innerHTML='<i></i>Synced '+new Date().toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'});draw();restore()},fail);
   sub('events','e',x=>E=x);sub('payments','p',x=>P=x);sub('receipts','c',x=>C=x);
   db.doc('settings/old').onSnapshot(s=>{if(s.metadata.fromCache&&!s.exists&&!ready.o)return;old=s.exists?strip(s.data()):null;ready.o=1;draw();restore()},fail);
+  db.doc('settings/look').onSnapshot(gotLook,()=>{});
   db.doc('settings/rent').onSnapshot(s=>{if(s.exists)R={...DEF,...strip(s.data())}},()=>{});
 }
 function gate(h,p,b,f,g){document.body.classList.toggle('locked',!!h);$('gate').hidden=!h;if(!h)return;document.querySelectorAll('dialog[open]').forEach(d=>d.close());const[a,c,d]=$('gate').children;a.textContent=h;c.textContent=p;d.hidden=!b;d.textContent=b||'';d.onclick=f||null;$('gbtn').textContent='';$('gbtn').hidden=!g;if(g)g($('gbtn'))}
@@ -653,7 +660,7 @@ $('ppR').addEventListener('click',async e=>{const b=e.target.closest('[data-rm]'
 $('ppF').addEventListener('submit',async e=>{e.preventDefault();const m=$('ppE').value.trim().toLowerCase();if(!/^[^\s@/]+@[^\s@/]+\.[a-z]{2,}$/.test(m)){$('ppM').textContent='Enter a full Gmail address.';return}if(m===web.email){$('ppM').textContent='You can’t change your own access.';return}
   try{await web.people.set(m,$('ppL').value);$('ppE').value='';$('ppM').textContent=''}catch(x){$('ppM').textContent=why(x)}});
 {const x=$('spl');x.addEventListener('click',()=>x.remove());setTimeout(()=>x.remove(),2900)}
-const VER='4.4';$('ver').textContent='Version '+VER;let upT=0,upS='',upZ=0;
+const VER='4.5';$('ver').textContent='Version '+VER;let upT=0,upS='',upZ=0;
 async function newest(){const t=await(await fetch(location.pathname,{cache:'no-store'})).text();return t.match(/const VER='([\d.]+)'/)?.[1]}
 async function check(quiet){upT=Date.now();if(!quiet)$('upM').textContent='Checking…';
   try{const v=await newest();if(v&&v!==VER){$('upM').textContent=`Version ${v} is ready.`;$('upB').textContent='Update now';$('upB').classList.add('p');$('upB').dataset.go2=1;if(!quiet||v!==upS||Date.now()>upZ){$('up1').textContent=`New version ${v} is available`;$('upP').hidden=false}}else if(!quiet)$('upM').textContent='You have the latest version.'}
