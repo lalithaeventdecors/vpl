@@ -117,6 +117,19 @@ export async function start(show) {
       remove: mail => F.deleteDoc(F.doc(fs, 'members', mail))
     };
 
+    // Items sent by the Lalitha Events app. The records and the decision are saved together or not at all.
+    const inbox = {
+      listen: (next, fail) => F.onSnapshot(F.collection(fs, 'eventsInbox'), s => next(s.docs.map(d => ({ ...d.data(), id: d.id }))), fail),
+      decide: (id, rev, change, make) => F.runTransaction(fs, async t => {
+        const ref = F.doc(fs, 'eventsInbox', id), s = await t.get(ref), d = s.exists() && s.data();
+        if (!d || d.rev !== rev || d.status !== 'pending') throw { say: 'This item just changed. Please check it again.' };
+        const { sets = [], dels = [], applied } = make ? make(d) : {};
+        for (const [p, x] of sets) t.set(F.doc(fs, p), stamp(x));
+        for (const p of dels) t.delete(F.doc(fs, p));
+        t.update(ref, { ...change, decidedBy: email, decidedAt: new Date().toISOString(), ...(applied !== undefined ? { applied } : {}) });
+      })
+    };
+
     let opened = false;
     stopMember = F.onSnapshot(F.doc(fs, 'members', email), { includeMetadataChanges: true }, s => {
       if (!s.exists()) {
@@ -125,7 +138,7 @@ export async function start(show) {
         return show({ stage: 'denied', email, signOut });
       }
       opened = true;
-      show({ stage: 'ready', email, role: s.data().role, db, people, signOut });
+      show({ stage: 'ready', email, role: s.data().role, db, people, inbox, signOut });
     }, e => {
       console.error(e);
       show({ stage: 'error', message: 'The data could not be opened. Check that the Firestore rules are published.' });

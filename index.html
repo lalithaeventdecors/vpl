@@ -103,7 +103,7 @@ body.ro .wr{display:none!important}body.locked>header,body.locked>nav,body.locke
 <div id="gate" hidden><h1></h1><p></p><button></button><div id="gbtn" style="min-height:44px;color-scheme:light"></div></div>
 <div id="note" role="status" hidden><div class="w"></div></div>
 <nav><div class="w" role="tablist"><button role="tab" data-t="d"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="8" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="3" y="15" width="7" height="6" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/></svg>Dashboard</button><button role="tab" data-t="u"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.5-4 3-6 6.500-6s6 2 6.500 6M16 4.800a3.500 3.500 0 0 1 0 6.400M18 14.500c2 .8 3.200 2.700 3.500 5.500"/></svg>Customers</button><button role="tab" data-t="e"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M9 15l2 2 4-4"/></svg>Functions</button><button role="tab" data-t="c"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10.500h18M7 15h4"/></svg>Payments</button><button role="tab" data-t="l"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h12a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2zM9 9h6M9 13h6"/></svg>Ledger</button><button id="mnS"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.200"/><circle cx="9" cy="17" r="2.200"/></svg>Settings</button></div></nav>
-<main class="w"><div class="ttl"><h2 id="ttl"></h2><button id="dlB" hidden>Download</button></div><section id="hero" hidden><div class="tl"><button data-go="e" data-f="un" class="tvp"><span id="balL">To pay VPL</span><b class="n" id="bal">…</b><small>Completed functions. Bank <span class="n" id="balB">…</span>, cash <span class="n" id="balC">…</span></small></button><button id="oldB" class="tob"><span>Old balance to VPL</span><b class="n">…</b><small id="oldS"></small></button><button data-go="u" data-f="un" class="tcu"><span>Due from customers</span><b class="n" id="cd">…</b><small>Agreed rent not yet received</small></button></div></section>
+<main class="w"><div class="ttl"><h2 id="ttl"></h2><button id="dlB" hidden>Download</button></div><section id="evI" class="pn" hidden></section><section id="hero" hidden><div class="tl"><button data-go="e" data-f="un" class="tvp"><span id="balL">To pay VPL</span><b class="n" id="bal">…</b><small>Completed functions. Bank <span class="n" id="balB">…</span>, cash <span class="n" id="balC">…</span></small></button><button id="oldB" class="tob"><span>Old balance to VPL</span><b class="n">…</b><small id="oldS"></small></button><button data-go="u" data-f="un" class="tcu"><span>Due from customers</span><b class="n" id="cd">…</b><small>Agreed rent not yet received</small></button></div></section>
 <div id="seg" role="group" hidden></div><div id="qt" role="group" aria-label="Show" hidden></div><div class="bar" id="bar"></div><section id="out"></section><div id="sel" hidden><span></span><button id="slA">All unpaid</button><button id="slX">Cancel</button><button id="slP" class="p">Pay together</button></div></main>
 <footer id="ft" class="w"><span id="syn"></span><span id="ver"></span><button id="upB" hidden>Check for update</button><span id="upM" role="status"></span></footer>
 <style>
@@ -677,6 +677,29 @@ function listen(){
   db.doc('settings/look').onSnapshot(gotLook,()=>{});
   db.doc('settings/rent').onSnapshot(s=>{if(s.exists)R={...DEF,...strip(s.data())}},()=>{});
 }
+/* from Lalitha Events: hall bookings and payments wait here until an admin approves */
+let EI=[],eiOn=0;const eiPick={};
+function eiListen(){if(eiOn||!web?.inbox||web.role!=='admin')return;eiOn=1;web.inbox.listen(l=>{EI=l;eiDraw()},e=>console.warn('eventsInbox',e.code))}
+const eiNew=d=>!d.applied&&d.op!=='delete',eiSame=d=>E.filter(e=>!EI.some(x=>x.applied?.eventDocId===e.id)).sort((a,b)=>(b.date===d.data.event.date)-(a.date===d.data.event.date)||(a.date<b.date?1:-1)).slice(0,60);
+function eiDraw(){const L=EI.filter(d=>d.status==='pending'),x=$('evI');x.hidden=!L.length;if(!L.length){x.innerHTML='';return}if(x.contains(document.activeElement)&&/INPUT|SELECT/.test(document.activeElement.tagName))return;
+  const line=(o,t)=>p=>`<li>${dm(p.date)}, ${t}, ${esc(mn(p.mode))}${p.ref?', '+esc(p.ref):''}: <b>${rs(p.amount)}</b>${o?.some(q=>q.id===p.id&&q.amount===p.amount)?'':' <span class="pl Paid">New</span>'}</li>`;
+  x.innerHTML=`<h3>From Lalitha Events <span class="pl Unpaid">${L.length} waiting</span></h3><p class="mut">These are not in your totals until you approve them.</p>`+L.map(d=>{const e=d.data.event,o=d.applied?.data,S=eiNew(d)?eiSame(d):[],hit=S.some(z=>z.date===e.date);
+    return `<div class="fx" data-ei="${esc(d.id)}"><div class="sh"><b>${esc(e.name||'Function')}</b><span>${dm(e.date)}</span></div><p class="mut">${esc([e.type,e.phone,e.status==='cancelled'&&'Cancelled'].filter(Boolean).join(', '))}</p>
+    ${d.op==='delete'?`<p><b>Asks to remove</b> this ${d.applied?.linked?'app’s payments from the function':'function and its payments'}.</p>`:`<p>${o?'<b>Change.</b> ':''}Customer rent ${rs(e.custRent)}. VPL rent ${rs(tot(e))}.</p><ul style="margin:4px 0 8px;padding-left:20px">${d.data.receipts.map(line(o?.receipts,'from customer')).join('')}${d.data.payments.map(line(o?.payments,'to VPL')).join('')}</ul>`}
+    ${S.length?`<label>Add as<select data-eis="${esc(d.id)}">${hit?'<option value="">Choose</option>':''}<option value="new"${eiPick[d.id]==='new'?' selected':''}>A new function</option>${S.map(z=>`<option value="${esc(z.id)}"${eiPick[d.id]===z.id?' selected':''}>Already here: ${esc(evN(z))}, ${dm(z.date)}</option>`).join('')}</select></label>${hit?'<p class="mut">There is already a function on this date. Check if it is the same one.</p>':''}`:''}
+    <p class="due" data-eie></p><div class="ch" style="margin-top:8px"><button data-ein="${esc(d.id)}">Reject</button><button class="p" data-eiy="${esc(d.id)}">Approve</button></div></div>`}).join('')}
+function eiMake(d,link){const a=d.applied,x=d.data,eid=a?.eventDocId||(link&&link!=='new'?link:'evt-'+d.eventId),linked=a?!!a.linked:!!(link&&link!=='new'),was=k=>(a?.data?.[k]||[]).map(p=>p.id),sets=[],dels=[];
+  if(d.op==='delete')return{dels:[...was('receipts').map(i=>'receipts/'+i),...was('payments').map(i=>'payments/'+i),...(linked?[]:['events/'+eid])],applied:null};
+  if(!linked){const h=ev(eid);sets.push(['events/'+eid,{...(h?strip(h):{}),...x.event,note:h?.note||x.event.note,invoice:h?.invoice||''}])}
+  for(const k of['receipts','payments']){const now=x[k].map(p=>p.id);for(const{id,...p}of x[k])sets.push([k+'/'+id,{...p,eventId:eid,...(k==='payments'?{at:P.find(q=>q.id===id)?.at||new Date().toISOString()}:{})}]);for(const i of was(k))if(!now.includes(i))dels.push(k+'/'+i)}
+  return{sets,dels,applied:{eventDocId:eid,linked,data:x}}}
+$('evI').addEventListener('change',e=>{const i=e.target.dataset.eis;if(i)eiPick[i]=e.target.value});
+$('evI').addEventListener('click',async e=>{const b=e.target.closest('[data-eiy],[data-ein]');if(!b)return;const ok=!!b.dataset.eiy,id=b.dataset.eiy||b.dataset.ein,d=EI.find(z=>z.id===id),bx=b.closest('[data-ei]'),say=t=>bx.querySelector('[data-eie]').textContent=t;if(!d)return;
+  if(!ok&&!bx.querySelector('[data-eir]')){b.parentNode.insertAdjacentHTML('beforebegin','<label>Reason<input data-eir autocomplete="off"></label>');bx.querySelector('[data-eir]').focus();b.textContent='Reject with this reason';return}
+  const reason=ok?'':bx.querySelector('[data-eir]').value.trim();if(!ok&&!reason)return say('Please type a reason.');
+  if(ok){if(!all3())return say('Data is still loading. Try again in a moment.');const s=bx.querySelector('select');if(s&&!s.value)return say('Choose if this is a new function or one already here.');
+    if(d.op!=='delete'&&old&&(d.data.payments.some(p=>p.date<=old.asOf)||(eiNew(d)&&(!s||s.value==='new')&&d.data.event.date<=old.asOf)))return say(`Dates up to ${dm(old.asOf)} are already in the old balance. Reject this, or change the date in Lalitha Events.`)}
+  b.disabled=true;try{const link=eiPick[id]||bx.querySelector('select')?.value;await web.inbox.decide(id,d.rev,{status:ok?'approved':'rejected',reason},ok?z=>eiMake(z,link):null);document.activeElement?.blur?.();toast(ok?'Approved and added':'Rejected');eiDraw()}catch(x){console.error(x);say(x?.say||why(x));b.disabled=false}});
 function gate(h,p,b,f,g){document.body.classList.toggle('locked',!!h);$('gate').hidden=!h;if(!h)return;document.querySelectorAll('dialog[open]').forEach(d=>d.close());const[a,c,d]=$('gate').children;a.textContent=h;c.textContent=p;d.hidden=!b;d.textContent=b||'';d.onclick=f||null;$('gbtn').textContent='';$('gbtn').hidden=!g;if(g)g($('gbtn'))}
 /* website version: Google sign-in and Firestore live in firebase.js */
 function site(m){web=m;const s=m.stage,T1='Green City Function Hall';
@@ -684,7 +707,7 @@ function site(m){web=m;const s=m.stage,T1='Green City Function Hall';
   if(s==='error')return gate(T1,m.message,'Try again',()=>location.reload());
   if(s==='signin')return gate(T1,m.message||'Sign in with your Gmail account to see the rent records.',m.signIn&&'Sign in with Google',m.signIn,m.button);
   if(s==='denied')return gate('No access yet',`${m.email} is not on the list for this app. Ask the owner to add it.`,'Use another account',m.signOut);
-  gate();db=m.db;document.body.classList.toggle('ro',m.role==='view');$('who').hidden=$('soB').hidden=false;$('who').textContent=`Signed in as ${m.email}${m.role==='view'?', view only':''}`;$('ppB').hidden=m.role!=='admin';draw();listen()}
+  gate();db=m.db;document.body.classList.toggle('ro',m.role==='view');$('who').hidden=$('soB').hidden=false;$('who').textContent=`Signed in as ${m.email}${m.role==='view'?', view only':''}`;$('ppB').hidden=m.role!=='admin';draw();listen();eiListen()}
 $('soB').addEventListener('click',()=>web.signOut());
 const ROLE={admin:'Edit and manage people',edit:'Add and edit',view:'View only'};let pu=null;
 $('ppB').addEventListener('click',()=>{$('menu').close();$('ppM').textContent='';$('ppl').showModal();pu??=web.people.list(l=>{$('ppR').innerHTML=l.map(p=>`<div class="pr"><span>${esc(p.email)}<br><span class="mut">${esc(ROLE[p.role]||p.role)}</span></span>${p.email===web.email?'<span class="mut">You</span>':`<button data-rm="${esc(p.email)}">Remove</button>`}</div>`).join('')},()=>{$('ppM').textContent='The list could not be loaded.'})});
@@ -692,7 +715,7 @@ $('ppR').addEventListener('click',async e=>{const b=e.target.closest('[data-rm]'
 $('ppF').addEventListener('submit',async e=>{e.preventDefault();const m=$('ppE').value.trim().toLowerCase();if(!/^[^\s@/]+@[^\s@/]+\.[a-z]{2,}$/.test(m)){$('ppM').textContent='Enter a full Gmail address.';return}if(m===web.email){$('ppM').textContent='You can’t change your own access.';return}
   try{await web.people.set(m,$('ppL').value);$('ppE').value='';$('ppM').textContent=''}catch(x){$('ppM').textContent=why(x)}});
 {const x=$('spl');x.addEventListener('click',()=>x.remove());setTimeout(()=>x.remove(),2900)}
-const VER='4.9';$('ver').textContent='Version '+VER;let upT=0,upS='',upZ=0;
+const VER='5.0';$('ver').textContent='Version '+VER;let upT=0,upS='',upZ=0;
 async function newest(){const t=await(await fetch(location.pathname,{cache:'no-store'})).text();return t.match(/const VER='([\d.]+)'/)?.[1]}
 async function check(quiet){upT=Date.now();if(!quiet)$('upM').textContent='Checking…';
   try{const v=await newest();if(v&&v!==VER){$('upM').textContent=`Version ${v} is ready.`;$('upB').textContent='Update now';$('upB').classList.add('p');$('upB').dataset.go2=1;if(!quiet||v!==upS||Date.now()>upZ){$('up1').textContent=`New version ${v} is available`;$('upP').hidden=false}}else if(!quiet)$('upM').textContent='You have the latest version.'}
@@ -706,7 +729,7 @@ draw();
     $('upB').hidden=false;setTimeout(()=>check(1),5000);
     dl={save:async({filename,data})=>{const u=URL.createObjectURL(new Blob([data])),a=document.createElement('a');a.href=u;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(u),60000)}};
     gate('Green City Function Hall','Opening…');
-    try{await(await import('./firebase.js?v=3')).start(site)}catch(e){console.error(e);gate('Green City Function Hall','The app could not start. Check your internet connection.','Try again',()=>location.reload())}
+    try{await(await import('./firebase.js?v=4')).start(site)}catch(e){console.error(e);gate('Green City Function Hall','The app could not start. Check your internet connection.','Try again',()=>location.reload())}
     return}
   const slow=setTimeout(()=>note('Can’t reach the data. Check your internet connection.'),10000);
   window.claude.use('downloads').then(d=>{dl=d;$('bkB').hidden=!d;draw()}).catch(()=>{});
