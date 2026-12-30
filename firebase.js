@@ -120,6 +120,11 @@ export async function start(show) {
     // Items sent by the Lalitha Events app. The records and the decision are saved together or not at all.
     const inbox = {
       listen: (next, fail) => F.onSnapshot(F.collection(fs, 'eventsInbox'), s => next(s.docs.map(d => ({ ...d.data(), id: d.id }))), fail),
+      // Tells Lalitha Events which approved records were deleted or changed here.
+      report: (id, rev, diff) => F.runTransaction(fs, async t => {
+        const ref = F.doc(fs, 'eventsInbox', id), s = await t.get(ref), d = s.exists() && s.data();
+        if (d && d.rev === rev && d.status === 'approved') t.update(ref, { diff });
+      }),
       decide: (id, rev, change, make) => F.runTransaction(fs, async t => {
         const ref = F.doc(fs, 'eventsInbox', id), s = await t.get(ref), d = s.exists() && s.data();
         if (!d || d.rev !== rev || d.status !== 'pending') throw { say: 'This item just changed. Please check it again.' };

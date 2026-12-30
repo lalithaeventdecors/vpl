@@ -674,14 +674,15 @@ let bk0=null;$('bkF').addEventListener('change',async e=>{const f=e.target.files
   catch{$('bkM').textContent='That is not a backup file from this app.'}});
 $('bkG').addEventListener('click',async()=>{if(!bk0||!db)return;$('bkG').disabled=true;let n=0;try{for(const[p,d]of bk0){await db.doc(p).set(d);n++}$('bkM').textContent='Backup restored.';$('bkG').hidden=true;bk0=null}catch(e){$('bkM').textContent=`Stopped after ${n} of ${bk0.length}. ${why(e)}`}$('bkG').disabled=false});
 let subbed=false;
+const srv={}; // which lists the server has confirmed
 function listen(){
   if(subbed)return;subbed=true;const slow=setTimeout(()=>note('Can’t reach the data. Check your internet connection.'),10000);
-  const conf={},fail=()=>{clearTimeout(slow);note('Lost the connection to the data. Open the page again.')};
+  const conf=srv,fail=()=>{clearTimeout(slow);note('Lost the connection to the data. Open the page again.')};
   const sub=(c,k,set)=>db.collection(c).onSnapshot(s=>{
     if(s.metadata.fromCache&&s.empty&&!ready[k])return;
     set(s.docs.map(d=>({...d.data(),id:d.id})).filter(x=>isD(x.date)));ready[k]=1;
     if(!s.metadata.fromCache){conf[k]=1;if(conf.e&&conf.p&&conf.c){clearTimeout(slow);note('')}}
-    if(!s.metadata.fromCache)$('syn').innerHTML='<i></i>Synced '+new Date().toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'});draw();restore()},fail);
+    eiCheck();if(!s.metadata.fromCache)$('syn').innerHTML='<i></i>Synced '+new Date().toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'});draw();restore()},fail);
   sub('events','e',x=>E=x);sub('payments','p',x=>P=x);sub('receipts','c',x=>C=x);
   db.doc('settings/old').onSnapshot(s=>{if(s.metadata.fromCache&&!s.exists&&!ready.o)return;old=s.exists?strip(s.data()):null;ready.o=1;draw();restore()},fail);
   db.doc('settings/look').onSnapshot(gotLook,()=>{});
@@ -693,7 +694,14 @@ let EI=[],eiOn=0;const eiPick={};
 const eiAuto=()=>{try{return localStorage.getItem('gc-evauto')==='1'}catch{return false}},eiOld=d=>old&&d.data?.payments?.some(p=>p.date<=old.asOf),eiBad=new Set;let eiT=0;
 function eiRun(){clearTimeout(eiT);if(!eiAuto()||!eiOn)return;eiT=setTimeout(async()=>{if(!all3())return eiRun();const d=EI.find(d=>d.status==='pending'&&d.op==='save'&&d.applied&&!eiOld(d)&&!eiBad.has(d.id+d.rev));if(!d)return;try{await web.inbox.decide(d.id,d.rev,{status:'approved',reason:''},z=>eiMake(z));toast(`${d.data.event.name||'Function'} updated from Lalitha Events`)}catch(e){console.warn(e);eiBad.add(d.id+d.rev)}eiRun()},1200)}
 document.addEventListener('change',e=>{if(!e.target.matches('#evA,[data-eva]'))return;const on=e.target.checked;try{localStorage.setItem('gc-evauto',on?'1':'')}catch{}$('evA').checked=on;document.activeElement?.blur?.();eiDraw();eiRun()});
-function eiListen(){if(eiOn||!web?.inbox||web.role!=='admin')return;eiOn=1;$('evA').closest('label').hidden=false;$('evA').checked=eiAuto();web.inbox.listen(l=>{EI=l;eiDraw();eiRun()},e=>console.warn('eventsInbox',e.code))}
+/* what Lalitha Events sent and we approved, against what is here now: 'gone' for a deleted function, 0 for a deleted payment, or the new amount */
+const eiDiff=d=>{const a=d.applied,o={};if(!ev(a.eventDocId))o.event='gone';for(const[k,l]of[['receipts',C],['payments',P]])for(const p of a.data[k]||[]){const q=l.find(x=>x.id===p.id);if(!q)o[p.id]=0;else if(amt(q)!==num(p.amount))o[p.id]=amt(q)}return o},eiKey=o=>JSON.stringify(Object.entries(o||{}).sort());
+let eiC=0;function eiCheck(){clearTimeout(eiC);if(!eiOn)return;eiC=setTimeout(async()=>{if(!(srv.e&&srv.p&&srv.c)||!navigator.onLine)return;
+  for(const d of EI){if(!d.applied?.data)continue;
+    if(d.status==='approved'&&d.op==='save'){const o=eiDiff(d);if(eiKey(o)!==eiKey(d.diff))await web.inbox.report(d.id,d.rev,o).catch(e=>console.warn(e))}
+    /* asked to remove something that is already gone here: nothing to decide */
+    else if(d.status==='pending'&&d.op==='delete'&&!eiBad.has(d.id+d.rev)&&![...d.applied.data.receipts||[]].some(p=>C.some(x=>x.id===p.id))&&![...d.applied.data.payments||[]].some(p=>P.some(x=>x.id===p.id))&&(d.applied.linked||!ev(d.applied.eventDocId)))await web.inbox.decide(d.id,d.rev,{status:'approved',reason:''},()=>({applied:null})).catch(e=>{console.warn(e);eiBad.add(d.id+d.rev)})}},2500)}
+function eiListen(){if(eiOn||!web?.inbox||web.role!=='admin')return;eiOn=1;$('evA').closest('label').hidden=false;$('evA').checked=eiAuto();web.inbox.listen(l=>{EI=l;eiDraw();eiRun();eiCheck()},e=>console.warn('eventsInbox',e.code))}
 const eiNew=d=>!d.applied&&d.op!=='delete',eiSame=d=>E.filter(e=>!EI.some(x=>x.applied?.eventDocId===e.id)).sort((a,b)=>(b.date===d.data.event.date)-(a.date===d.data.event.date)||(a.date<b.date?1:-1)).slice(0,60);
 function eiDraw(){const L=EI.filter(d=>d.status==='pending'),x=$('evI');x.hidden=!L.length;if(!L.length){x.innerHTML='';return}if(x.contains(document.activeElement)&&/INPUT|SELECT/.test(document.activeElement.tagName))return;
   const line=(o,t)=>p=>`<li>${dm(p.date)}, ${t}, ${esc(mn(p.mode))}${p.ref?', '+esc(p.ref):''}: <b>${rs(p.amount)}</b>${o?.some(q=>q.id===p.id&&q.amount===p.amount)?'':' <span class="pl Paid">New</span>'}</li>`;
@@ -702,7 +710,7 @@ function eiDraw(){const L=EI.filter(d=>d.status==='pending'),x=$('evI');x.hidden
     ${d.op==='delete'?`<p><b>Asks to remove</b> this ${d.applied?.linked?'app’s payments from the function':'function and its payments'}.</p>`:`<p>${o?'<b>Change.</b> ':''}Customer rent ${rs(e.custRent)}. VPL rent ${rs(tot(e))}.</p><ul style="margin:4px 0 8px;padding-left:20px">${d.data.receipts.map(line(o?.receipts,'from customer')).join('')}${d.data.payments.map(line(o?.payments,'to VPL')).join('')}</ul>${e.book?`<details class="bkd"><summary>Booking form${e.book.no?' no. '+esc(e.book.no):''}${o&&JSON.stringify(o.event?.book)!==JSON.stringify(e.book)?' <span class="pl Paid">New</span>':''}</summary>${bkH(e.book)}</details>`:''}`}
     ${S.length?`<label>Add as<select data-eis="${esc(d.id)}">${hit?'<option value="">Choose</option>':''}<option value="new"${eiPick[d.id]==='new'?' selected':''}>A new function</option>${S.map(z=>`<option value="${esc(z.id)}"${eiPick[d.id]===z.id?' selected':''}>Already here: ${esc(evN(z))}, ${dm(z.date)}</option>`).join('')}</select></label>${hit?'<p class="mut">There is already a function on this date. Check if it is the same one.</p>':''}`:''}
     <p class="due" data-eie></p><div class="ch" style="margin-top:8px"><button data-ein="${esc(d.id)}">Reject</button><button class="p" data-eiy="${esc(d.id)}">Approve</button></div></div>`}).join('')}
-function eiMake(d,link){const a=d.applied,x=d.data,eid=a?.eventDocId||(link&&link!=='new'?link:'evt-'+d.eventId),linked=a?!!a.linked:!!(link&&link!=='new'),was=k=>(a?.data?.[k]||[]).map(p=>p.id),sets=[],dels=[];
+function eiMake(d,link){const a=d.applied,x=d.data,eid=a?.eventDocId||(link&&link!=='new'?link:'evt-'+d.eventId),linked=a?!!a.linked&&(d.op==='delete'||!!ev(a.eventDocId)):!!(link&&link!=='new'),was=k=>(a?.data?.[k]||[]).map(p=>p.id),sets=[],dels=[];
   if(d.op==='delete')return{dels:[...was('receipts').map(i=>'receipts/'+i),...was('payments').map(i=>'payments/'+i),...(linked?[]:['events/'+eid])],applied:null};
   if(!linked){const h=ev(eid);sets.push(['events/'+eid,{...(h?strip(h):{}),...x.event,note:h?.note||x.event.note,invoice:h?.invoice||''}])}
   else if(x.event.book&&ev(eid))sets.push(['events/'+eid,{...strip(ev(eid)),book:x.event.book}]);
@@ -730,7 +738,7 @@ $('ppR').addEventListener('click',async e=>{const b=e.target.closest('[data-rm]'
 $('ppF').addEventListener('submit',async e=>{e.preventDefault();const m=$('ppE').value.trim().toLowerCase();if(!/^[^\s@/]+@[^\s@/]+\.[a-z]{2,}$/.test(m)){$('ppM').textContent='Enter a full Gmail address.';return}if(m===web.email){$('ppM').textContent='You can’t change your own access.';return}
   try{await web.people.set(m,$('ppL').value);$('ppE').value='';$('ppM').textContent=''}catch(x){$('ppM').textContent=why(x)}});
 {const x=$('spl');x.addEventListener('click',()=>x.remove());setTimeout(()=>x.remove(),2900)}
-const VER='5.2';$('ver').textContent='Version '+VER;let upT=0,upS='',upZ=0;
+const VER='5.3';$('ver').textContent='Version '+VER;let upT=0,upS='',upZ=0;
 async function newest(){const t=await(await fetch(location.pathname,{cache:'no-store'})).text();return t.match(/const VER='([\d.]+)'/)?.[1]}
 async function check(quiet){upT=Date.now();if(!quiet)$('upM').textContent='Checking…';
   try{const v=await newest();if(v&&v!==VER){$('upM').textContent=`Version ${v} is ready.`;$('upB').textContent='Update now';$('upB').classList.add('p');$('upB').dataset.go2=1;if(!quiet||v!==upS||Date.now()>upZ){$('up1').textContent=`New version ${v} is available`;$('upP').hidden=false}}else if(!quiet)$('upM').textContent='You have the latest version.'}
