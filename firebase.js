@@ -123,7 +123,7 @@ export async function start(show) {
       // Tells Lalitha Events which approved records were deleted or changed here.
       report: (id, rev, diff) => F.runTransaction(fs, async t => {
         const ref = F.doc(fs, 'eventsInbox', id), s = await t.get(ref), d = s.exists() && s.data();
-        if (d && d.rev === rev && d.status === 'approved') t.update(ref, { diff });
+        if (d && d.rev === rev && d.status === 'approved') t.update(ref, { diff, diffAt: new Date().toISOString() });
       }),
       decide: (id, rev, change, make) => F.runTransaction(fs, async t => {
         const ref = F.doc(fs, 'eventsInbox', id), s = await t.get(ref), d = s.exists() && s.data();
